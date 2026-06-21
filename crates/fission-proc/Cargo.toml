@@ -8,6 +8,6 @@ description = "Real-OS-process rollout workers: spawn a forked group from a chec
 [dependencies]
 rand = "0.8"
 rand_chacha = "0.3"
-
-[dev-dependencies]
 fission-fork = { path = "../fission-fork" }
+fission-trace = { path = "../fission-trace" }
+fission-sched = { path = "../fission-sched" }
