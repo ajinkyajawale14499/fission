@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/fission-fork", "crates/fission-study", "crates/fission-proc", "crates/fission-trace"]
+members = [
+    "crates/fission-fork",
+    "crates/fission-study",
+    "crates/fission-proc",
+    "crates/fission-trace",
+    "crates/fission-sched",
+]
 resolver = "2"
 
 [workspace.package]

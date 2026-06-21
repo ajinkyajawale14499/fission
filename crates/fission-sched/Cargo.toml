@@ -1,0 +1,6 @@
+[package]
+name = "fission-sched"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Control-plane scheduler: least-loaded placement of forks across a runner pool"
