@@ -20,10 +20,22 @@ fn capstone_runs_end_to_end() {
     );
 
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("placed 8/8"), "scheduler should place all 8:\n{stdout}");
-    assert!(stdout.contains("naive : ESS=1.00"), "naive ESS should be 1:\n{stdout}");
-    assert!(stdout.contains("degenerate=true"), "naive group should be degenerate:\n{stdout}");
-    assert!(stdout.contains("reseal: ESS="), "missing reseal line:\n{stdout}");
+    assert!(
+        stdout.contains("placed 8/8"),
+        "scheduler should place all 8:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("naive : ESS=1.00"),
+        "naive ESS should be 1:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("degenerate=true"),
+        "naive group should be degenerate:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("reseal: ESS="),
+        "missing reseal line:\n{stdout}"
+    );
 
     let jsonl = std::fs::read_to_string(Path::new(tmp).join("results/trace.jsonl"))
         .expect("results/trace.jsonl should exist");

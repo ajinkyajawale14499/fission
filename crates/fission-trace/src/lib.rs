@@ -70,10 +70,19 @@ pub fn trace_group(
                 w.reseed(seed);
             }
             let reward = toy_reward(&w.rollout(k));
-            RolloutRecord { fork_id, reseed_seed, k, reward }
+            RolloutRecord {
+                fork_id,
+                reseed_seed,
+                k,
+                reward,
+            }
         })
         .collect();
-    GroupTrace { checkpoint_seed, warmup, records }
+    GroupTrace {
+        checkpoint_seed,
+        warmup,
+        records,
+    }
 }
 
 #[cfg(test)]

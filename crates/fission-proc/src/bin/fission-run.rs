@@ -46,11 +46,28 @@ fn main() -> std::io::Result<()> {
     // 2. Real OS-process workers: naive vs resealed groups.
     let worker = worker_path();
     let naive = spawn_group(&worker, SEED, WARMUP, K, ForkMode::Naive, N)?;
-    let reseal = spawn_group(&worker, SEED, WARMUP, K, ForkMode::Reseal { base_fresh: BASE_FRESH }, N)?;
+    let reseal = spawn_group(
+        &worker,
+        SEED,
+        WARMUP,
+        K,
+        ForkMode::Reseal {
+            base_fresh: BASE_FRESH,
+        },
+        N,
+    )?;
 
     // 3. Measure the consequence.
-    println!("naive : ESS={:.2}  degenerate={}", ess(&naive), is_degenerate(&naive));
-    println!("reseal: ESS={:.2}  degenerate={}", ess(&reseal), is_degenerate(&reseal));
+    println!(
+        "naive : ESS={:.2}  degenerate={}",
+        ess(&naive),
+        is_degenerate(&naive)
+    );
+    println!(
+        "reseal: ESS={:.2}  degenerate={}",
+        ess(&reseal),
+        is_degenerate(&reseal)
+    );
 
     // 4. Trace the resealed group → JSONL artifact.
     let records: Vec<RolloutRecord> = reseal
@@ -63,9 +80,16 @@ fn main() -> std::io::Result<()> {
             reward: toy_reward(r),
         })
         .collect();
-    let trace = GroupTrace { checkpoint_seed: SEED, warmup: WARMUP, records };
+    let trace = GroupTrace {
+        checkpoint_seed: SEED,
+        warmup: WARMUP,
+        records,
+    };
     fs::create_dir_all("results")?;
     fs::write("results/trace.jsonl", trace.to_jsonl())?;
-    println!("wrote results/trace.jsonl ({} records)", trace.records.len());
+    println!(
+        "wrote results/trace.jsonl ({} records)",
+        trace.records.len()
+    );
     Ok(())
 }

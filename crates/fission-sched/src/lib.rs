@@ -36,7 +36,12 @@ impl Scheduler {
         let runners = capacities
             .iter()
             .enumerate()
-            .map(|(id, &capacity)| Runner { id, capacity, used: 0, draining: false })
+            .map(|(id, &capacity)| Runner {
+                id,
+                capacity,
+                used: 0,
+                draining: false,
+            })
             .collect();
         Self { runners }
     }

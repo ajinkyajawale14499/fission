@@ -48,31 +48,49 @@ fn rollouts_identical(world: &mut ForkWorld) {
 
 #[then("the rollouts differ")]
 fn rollouts_differ(world: &mut ForkWorld) {
-    assert_ne!(world.rollouts[0], world.rollouts[1], "resealed rollouts should differ");
+    assert_ne!(
+        world.rollouts[0], world.rollouts[1],
+        "resealed rollouts should differ"
+    );
 }
 
 #[then(expr = "the effective sample size is {int}")]
 fn ess_is(world: &mut ForkWorld, expected: usize) {
-    let ess = effective_sample_size(world.rollouts.len(), mean_pairwise_correlation(&world.rollouts));
-    assert!((ess - expected as f64).abs() < 1e-9, "ESS should be {expected}, got {ess}");
+    let ess = effective_sample_size(
+        world.rollouts.len(),
+        mean_pairwise_correlation(&world.rollouts),
+    );
+    assert!(
+        (ess - expected as f64).abs() < 1e-9,
+        "ESS should be {expected}, got {ess}"
+    );
 }
 
 #[then(expr = "the effective sample size is at least {int}")]
 fn ess_at_least(world: &mut ForkWorld, lo: usize) {
-    let ess = effective_sample_size(world.rollouts.len(), mean_pairwise_correlation(&world.rollouts));
+    let ess = effective_sample_size(
+        world.rollouts.len(),
+        mean_pairwise_correlation(&world.rollouts),
+    );
     assert!(ess >= lo as f64, "ESS should be >= {lo}, got {ess}");
 }
 
 #[then("the GRPO group is degenerate")]
 fn group_degenerate(world: &mut ForkWorld) {
     let rewards: Vec<f64> = world.rollouts.iter().map(|r| toy_reward(r)).collect();
-    assert!(population_std(&rewards) < 1e-12, "reward variance should be ~0 (degenerate)");
+    assert!(
+        population_std(&rewards) < 1e-12,
+        "reward variance should be ~0 (degenerate)"
+    );
 }
 
 #[then("the GRPO group is not degenerate")]
 fn group_not_degenerate(world: &mut ForkWorld) {
     let rewards: Vec<f64> = world.rollouts.iter().map(|r| toy_reward(r)).collect();
-    assert!(population_std(&rewards) > 1e-12, "reward variance should be > 0 (usable signal)");
+    assert!(
+        population_std(&rewards) > 1e-12,
+        "reward variance should be > 0 (usable signal)"
+    );
 }
 
 #[tokio::main]

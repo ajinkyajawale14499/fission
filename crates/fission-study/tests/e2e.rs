@@ -40,17 +40,32 @@ fn study_binary_produces_headline_artifacts() {
     );
 
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("effective sample size"), "missing table header");
+    assert!(
+        stdout.contains("effective sample size"),
+        "missing table header"
+    );
     assert!(stdout.contains("GRPO advantage"), "missing GRPO headline");
 
     // CSV artifact + numeric guarantees
     let rows = parse_csv(&Path::new(tmp).join("results/ess_sweep.csv"));
     assert!(!rows.is_empty(), "CSV had no data rows");
     for (n, naive_ess, reseal_ess, naive_degen, reseal_degen) in rows {
-        assert!((naive_ess - 1.0).abs() < 1e-6, "N={n}: naive ESS should be 1, got {naive_ess}");
-        assert!(reseal_ess > n as f64 * 0.7, "N={n}: reseal ESS should approach N, got {reseal_ess}");
-        assert!((naive_degen - 1.0).abs() < 1e-9, "N={n}: naive groups should be 100% degenerate");
-        assert!(reseal_degen < 1e-9, "N={n}: reseal groups should be 0% degenerate");
+        assert!(
+            (naive_ess - 1.0).abs() < 1e-6,
+            "N={n}: naive ESS should be 1, got {naive_ess}"
+        );
+        assert!(
+            reseal_ess > n as f64 * 0.7,
+            "N={n}: reseal ESS should approach N, got {reseal_ess}"
+        );
+        assert!(
+            (naive_degen - 1.0).abs() < 1e-9,
+            "N={n}: naive groups should be 100% degenerate"
+        );
+        assert!(
+            reseal_degen < 1e-9,
+            "N={n}: reseal groups should be 0% degenerate"
+        );
     }
 
     // SVG artifact is well-formed
