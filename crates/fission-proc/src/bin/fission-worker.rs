@@ -11,13 +11,19 @@ use rand_chacha::ChaCha8Rng;
 
 fn flag(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
 }
 
 fn main() {
-    let seed: u64 = flag("--seed").and_then(|s| s.parse().ok()).expect("--seed <u64>");
+    let seed: u64 = flag("--seed")
+        .and_then(|s| s.parse().ok())
+        .expect("--seed <u64>");
     let warmup: usize = flag("--warmup").and_then(|s| s.parse().ok()).unwrap_or(0);
-    let k: usize = flag("--k").and_then(|s| s.parse().ok()).expect("--k <usize>");
+    let k: usize = flag("--k")
+        .and_then(|s| s.parse().ok())
+        .expect("--k <usize>");
     let reseed: Option<u64> = flag("--reseed").and_then(|s| s.parse().ok());
 
     // Restore the checkpoint: deterministic from (seed, warmup) — same state every worker.

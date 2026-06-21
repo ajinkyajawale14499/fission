@@ -39,8 +39,6 @@ impl Worker {
         (0..k).map(|_| self.rng.gen::<f64>()).collect()
     }
 
-    /// Reseal: replace the PRNG with one seeded from fresh entropy. This is the
-    /// fix the reference project markets but leaves unimplemented.
     pub fn reseed(&mut self, fresh_seed: u64) {
         self.rng = ChaCha8Rng::seed_from_u64(fresh_seed);
     }
@@ -119,6 +117,11 @@ pub struct SweepRow {
     pub n: usize,
     pub naive_ess: f64,
     pub reseed_ess: f64,
+    /// Fraction of trials whose naive-forked GRPO group was degenerate
+    /// (≈zero reward variance → undefined/zero advantage → no gradient).
+    pub naive_degenerate_frac: f64,
+    /// Same, for resealed groups (expected ≈ 0).
+    pub reseed_degenerate_frac: f64,
 }
 
 /// For each group size, average naive-vs-reseal ESS over `trials` independent
@@ -130,6 +133,8 @@ pub fn ess_sweep(group_sizes: &[usize], trials: usize, k: usize, base_seed: u64)
         .map(|&n| {
             let mut naive_acc = 0.0;
             let mut reseed_acc = 0.0;
+            let mut naive_degen = 0.0;
+            let mut reseed_degen = 0.0;
             for t in 0..trials as u64 {
                 let checkpoint = Worker::started(base_seed.wrapping_add(t), 100);
 
@@ -147,10 +152,61 @@ pub fn ess_sweep(group_sizes: &[usize], trials: usize, k: usize, base_seed: u64)
                     .map(|mut w| w.rollout(k))
                     .collect();
                 reseed_acc += effective_sample_size(n, mean_pairwise_correlation(&reseed));
+                if group_is_degenerate(&naive) {
+                    naive_degen += 1.0;
+                }
+                if group_is_degenerate(&reseed) {
+                    reseed_degen += 1.0;
+                }
             }
-            SweepRow { n, naive_ess: naive_acc / denom, reseed_ess: reseed_acc / denom }
+            SweepRow {
+                n,
+                naive_ess: naive_acc / denom,
+                reseed_ess: reseed_acc / denom,
+                naive_degenerate_frac: naive_degen / denom,
+                reseed_degenerate_frac: reseed_degen / denom,
+            }
         })
         .collect()
+}
+
+/// Population standard deviation.
+pub fn population_std(xs: &[f64]) -> f64 {
+    let n = xs.len() as f64;
+    if n == 0.0 {
+        return 0.0;
+    }
+    let mean = xs.iter().sum::<f64>() / n;
+    (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n).sqrt()
+}
+
+/// A toy scalar reward for a rollout: the mean of its draws — a continuous
+/// stand-in for a stochastic policy's return on a verifiable task.
+pub fn toy_reward(rollout: &[f64]) -> f64 {
+    if rollout.is_empty() {
+        return 0.0;
+    }
+    rollout.iter().sum::<f64>() / rollout.len() as f64
+}
+
+/// GRPO group-relative advantages: `A_i = (r_i - mean) / (std + eps)`.
+/// When the group's rewards are identical (naive forks), `std = 0` and every
+/// advantage collapses to ~0 — the group contributes no gradient.
+pub fn grpo_advantages(rewards: &[f64]) -> Vec<f64> {
+    let n = rewards.len() as f64;
+    if n == 0.0 {
+        return vec![];
+    }
+    let mean = rewards.iter().sum::<f64>() / n;
+    let std = population_std(rewards);
+    rewards.iter().map(|r| (r - mean) / (std + 1e-8)).collect()
+}
+
+/// A GRPO group is degenerate when its rollouts' rewards have ~zero variance:
+/// the group-relative advantage is then undefined/zero (no gradient signal).
+fn group_is_degenerate(rollouts: &[Vec<f64>]) -> bool {
+    let rewards: Vec<f64> = rollouts.iter().map(|r| toy_reward(r)).collect();
+    population_std(&rewards) < 1e-12
 }
 
 #[cfg(test)]
@@ -203,7 +259,10 @@ mod tests {
             .collect();
         let rho = mean_pairwise_correlation(&rollouts);
         let ess = effective_sample_size(8, rho);
-        assert!(rho.abs() < 0.15, "independent rollouts → low corr, got {rho}");
+        assert!(
+            rho.abs() < 0.15,
+            "independent rollouts → low corr, got {rho}"
+        );
         assert!(ess > 6.0, "ESS should approach N=8, got {ess}");
     }
 
@@ -220,8 +279,52 @@ mod tests {
         let rows = ess_sweep(&[2, 4, 8, 16], 5, 256, 7);
         assert_eq!(rows.len(), 4);
         for row in rows {
-            assert!((row.naive_ess - 1.0).abs() < 1e-6, "naive ESS≈1, got {row:?}");
-            assert!(row.reseed_ess > row.n as f64 * 0.7, "reseal ESS≈N, got {row:?}");
+            assert!(
+                (row.naive_ess - 1.0).abs() < 1e-6,
+                "naive ESS≈1, got {row:?}"
+            );
+            assert!(
+                row.reseed_ess > row.n as f64 * 0.7,
+                "reseal ESS≈N, got {row:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn advantages_degenerate_when_rewards_identical() {
+        let adv = grpo_advantages(&[0.5; 8]);
+        assert!(
+            adv.iter().all(|a| a.abs() < 1e-6),
+            "identical rewards → ~zero advantages: {adv:?}"
+        );
+    }
+
+    #[test]
+    fn advantages_are_standardized_when_rewards_vary() {
+        let adv = grpo_advantages(&[0.1, 0.3, 0.5, 0.7, 0.9]);
+        let mean = adv.iter().sum::<f64>() / adv.len() as f64;
+        assert!(
+            mean.abs() < 1e-9,
+            "advantages should have mean ~0, got {mean}"
+        );
+        assert!(
+            (population_std(&adv) - 1.0).abs() < 1e-6,
+            "advantages should have std ~1"
+        );
+    }
+
+    #[test]
+    fn sweep_shows_grpo_advantage_degeneracy() {
+        let rows = ess_sweep(&[2, 4, 8, 16], 5, 256, 7);
+        for r in rows {
+            assert!(
+                (r.naive_degenerate_frac - 1.0).abs() < 1e-9,
+                "naive groups degenerate (no gradient), got {r:?}"
+            );
+            assert!(
+                r.reseed_degenerate_frac < 1e-9,
+                "resealed groups non-degenerate, got {r:?}"
+            );
         }
     }
 }

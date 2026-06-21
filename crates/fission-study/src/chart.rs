@@ -27,7 +27,14 @@ pub fn ess_svg(rows: &[SweepRow]) -> String {
     let (w, h) = (720.0_f64, 460.0_f64);
     let (ml, mr, mt, mb) = (70.0_f64, 170.0_f64, 50.0_f64, 50.0_f64);
     let xmax = rows.iter().map(|r| r.n).max().unwrap_or(16) as f64;
-    let lay = Layout { ml, mt, pw: w - ml - mr, ph: h - mt - mb, xmax, ymax: xmax };
+    let lay = Layout {
+        ml,
+        mt,
+        pw: w - ml - mr,
+        ph: h - mt - mb,
+        xmax,
+        ymax: xmax,
+    };
 
     let mut s = String::new();
     let _ = write!(
@@ -44,8 +51,14 @@ pub fn ess_svg(rows: &[SweepRow]) -> String {
     let (ox, oy) = lay.at(0.0, 0.0);
     let (xx, _) = lay.at(xmax, 0.0);
     let (_, yy) = lay.at(0.0, lay.ymax);
-    let _ = write!(s, r#"<line x1="{ox}" y1="{oy}" x2="{xx}" y2="{oy}" stroke="black"/>"#);
-    let _ = write!(s, r#"<line x1="{ox}" y1="{oy}" x2="{ox}" y2="{yy}" stroke="black"/>"#);
+    let _ = write!(
+        s,
+        r#"<line x1="{ox}" y1="{oy}" x2="{xx}" y2="{oy}" stroke="black"/>"#
+    );
+    let _ = write!(
+        s,
+        r#"<line x1="{ox}" y1="{oy}" x2="{ox}" y2="{yy}" stroke="black"/>"#
+    );
 
     // ticks + labels at each N
     for r in rows {
@@ -102,7 +115,10 @@ pub fn ess_svg(rows: &[SweepRow]) -> String {
         for r in rows {
             let v = if reseal { r.reseed_ess } else { r.naive_ess };
             let (x, y) = lay.at(r.n as f64, v);
-            let _ = write!(s, r#"<circle cx="{x:.1}" cy="{y:.1}" r="3.5" fill="{color}"/>"#);
+            let _ = write!(
+                s,
+                r#"<circle cx="{x:.1}" cy="{y:.1}" r="3.5" fill="{color}"/>"#
+            );
         }
     }
 

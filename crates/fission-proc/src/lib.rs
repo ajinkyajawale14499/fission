@@ -31,9 +31,12 @@ pub fn spawn_group(
     let mut groups = Vec::with_capacity(n);
     for i in 0..n {
         let mut cmd = Command::new(worker_bin);
-        cmd.arg("--seed").arg(seed.to_string())
-            .arg("--warmup").arg(warmup.to_string())
-            .arg("--k").arg(k.to_string());
+        cmd.arg("--seed")
+            .arg(seed.to_string())
+            .arg("--warmup")
+            .arg(warmup.to_string())
+            .arg("--k")
+            .arg(k.to_string());
         if let ForkMode::Reseal { base_fresh } = mode {
             cmd.arg("--reseed").arg((base_fresh + i as u64).to_string());
         }
