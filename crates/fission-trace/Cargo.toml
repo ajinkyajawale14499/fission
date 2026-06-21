@@ -1,0 +1,9 @@
+[package]
+name = "fission-trace"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Per-rollout trajectory tracing + deterministic replay"
+
+[dependencies]
+fission-fork = { path = "../fission-fork" }
