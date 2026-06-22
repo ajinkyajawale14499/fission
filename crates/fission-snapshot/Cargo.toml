@@ -1,0 +1,10 @@
+[package]
+name = "fission-snapshot"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Content-addressed checkpoint store with sha256 sealing"
+
+[dependencies]
+sha2 = "0.10"
+fission-common = { path = "../fission-common" }
