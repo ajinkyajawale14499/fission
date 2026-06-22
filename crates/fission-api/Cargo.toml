@@ -1,0 +1,21 @@
+[package]
+name = "fission-api"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "HTTP control-plane API (health, metrics, schedule, bench)"
+
+[[bin]]
+name = "fission-api"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+fission-sched = { path = "../fission-sched" }
+fission-fork = { path = "../fission-fork" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

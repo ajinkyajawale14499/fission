@@ -8,6 +8,7 @@ members = [
     "crates/fission-secret-broker",
     "crates/fission-egress-proxy",
     "crates/fission-cli",
+    "crates/fission-api",
 ]
 resolver = "2"
 
