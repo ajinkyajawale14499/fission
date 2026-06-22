@@ -1,0 +1,15 @@
+[package]
+name = "fission-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Unified fission CLI: bench / replay / diff / export"
+
+[[bin]]
+name = "fission"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+fission-fork = { path = "../fission-fork" }
+fission-trace = { path = "../fission-trace" }
