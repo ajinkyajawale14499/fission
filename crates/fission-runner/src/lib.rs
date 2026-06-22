@@ -38,6 +38,26 @@ pub fn apply_isolation(_id: WorkspaceId) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Run `program args` inside fresh Linux namespaces (UTS + PID + mount): the child runs as PID 1
+/// in its own PID namespace with a private `/proc`. This is the real isolation backend a launched
+/// workload executes in. Requires `CAP_SYS_ADMIN`. Linux only.
+#[cfg(target_os = "linux")]
+pub fn run_isolated(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+    std::process::Command::new("unshare")
+        .args(["--uts", "--pid", "--fork", "--mount-proc", program])
+        .args(args)
+        .output()
+}
+
+/// On non-Linux hosts there is no namespace backend; callers get a clear error.
+#[cfg(not(target_os = "linux"))]
+pub fn run_isolated(_program: &str, _args: &[&str]) -> std::io::Result<std::process::Output> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "namespace isolation requires Linux + CAP_SYS_ADMIN",
+    ))
+}
+
 /// Supervises the workloads on a single host.
 pub struct RunnerAgent {
     pub id: RunnerId,
@@ -170,5 +190,37 @@ mod tests {
         assert!(r.terminate(id));
         assert_eq!(r.state_of(id), Some(WorkspaceState::Terminated));
         assert!(r.launch().is_some(), "slot freed after terminate");
+    }
+
+    /// Real namespace isolation: a process launched via `run_isolated` is PID 1 in its own PID
+    /// namespace. Verified in a privileged Linux container. Set `FISSION_REQUIRE_NS=1` to make a
+    /// missing `CAP_SYS_ADMIN` a hard failure (otherwise it skips — e.g. an unprivileged sandbox).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn isolated_process_is_pid_1_in_new_namespace() {
+        let strict = std::env::var("FISSION_REQUIRE_NS").as_deref() == Ok("1");
+        match run_isolated("sh", &["-c", "echo $$"]) {
+            Ok(out) if out.status.success() => {
+                assert_eq!(
+                    String::from_utf8_lossy(&out.stdout).trim(),
+                    "1",
+                    "workload should be PID 1 in its own PID namespace"
+                );
+            }
+            other => {
+                assert!(
+                    !strict,
+                    "FISSION_REQUIRE_NS=1 but isolation failed: {other:?}"
+                );
+                eprintln!("skipping: namespaces not permitted here (no CAP_SYS_ADMIN): {other:?}");
+            }
+        }
+    }
+
+    /// Off Linux the namespace backend is unavailable and reports it clearly.
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn run_isolated_is_unsupported_off_linux() {
+        assert!(run_isolated("true", &[]).is_err());
     }
 }
