@@ -58,6 +58,64 @@ pub fn run_isolated(_program: &str, _args: &[&str]) -> std::io::Result<std::proc
     ))
 }
 
+/// Whether CRIU checkpoint/restore is usable here: runs `criu check`. False unless a
+/// CRIU-capable kernel + the `criu` binary are present (so it's never silently assumed).
+#[cfg(target_os = "linux")]
+pub fn criu_available() -> bool {
+    std::process::Command::new("criu")
+        .arg("check")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// CRIU is Linux-only.
+#[cfg(not(target_os = "linux"))]
+pub fn criu_available() -> bool {
+    false
+}
+
+/// Checkpoint a process tree (`pid`) into `images_dir` with CRIU. Gate on [`criu_available`];
+/// requires a CRIU-capable kernel. Linux only.
+#[cfg(target_os = "linux")]
+pub fn criu_checkpoint(
+    pid: u32,
+    images_dir: &std::path::Path,
+) -> std::io::Result<std::process::Output> {
+    std::process::Command::new("criu")
+        .args(["dump", "--shell-job", "-t", &pid.to_string(), "-D"])
+        .arg(images_dir)
+        .output()
+}
+
+/// Restore a process tree previously checkpointed into `images_dir`. Linux only.
+#[cfg(target_os = "linux")]
+pub fn criu_restore(images_dir: &std::path::Path) -> std::io::Result<std::process::Output> {
+    std::process::Command::new("criu")
+        .args(["restore", "--shell-job", "-D"])
+        .arg(images_dir)
+        .output()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn criu_checkpoint(
+    _pid: u32,
+    _images_dir: &std::path::Path,
+) -> std::io::Result<std::process::Output> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "CRIU checkpoint requires Linux + a CRIU-capable kernel",
+    ))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn criu_restore(_images_dir: &std::path::Path) -> std::io::Result<std::process::Output> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "CRIU restore requires Linux + a CRIU-capable kernel",
+    ))
+}
+
 /// Supervises the workloads on a single host.
 pub struct RunnerAgent {
     pub id: RunnerId,
@@ -217,10 +275,25 @@ mod tests {
         }
     }
 
-    /// Off Linux the namespace backend is unavailable and reports it clearly.
+    /// Off Linux both isolation backends are unavailable and report it clearly.
     #[cfg(not(target_os = "linux"))]
     #[test]
-    fn run_isolated_is_unsupported_off_linux() {
+    fn isolation_backends_unsupported_off_linux() {
         assert!(run_isolated("true", &[]).is_err());
+        assert!(!criu_available());
+        assert!(criu_checkpoint(1, std::path::Path::new("/tmp")).is_err());
+        assert!(criu_restore(std::path::Path::new("/tmp")).is_err());
+    }
+
+    /// The CRIU capability probe runs without panicking and gates honestly (it returns false
+    /// on kernels without CRIU support, e.g. Docker Desktop's LinuxKit; true on a capable host).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn criu_probe_is_honest() {
+        let available = criu_available();
+        // If CRIU isn't usable here, checkpoint must surface an error rather than pretend.
+        if !available {
+            assert!(criu_checkpoint(std::process::id(), std::path::Path::new("/tmp")).is_err());
+        }
     }
 }
