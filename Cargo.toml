@@ -6,6 +6,7 @@ members = [
     "crates/fission-trace",
     "crates/fission-sched",
     "crates/fission-secret-broker",
+    "crates/fission-egress-proxy",
 ]
 resolver = "2"
 

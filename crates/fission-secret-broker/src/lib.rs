@@ -28,7 +28,7 @@ pub struct Grant {
 }
 
 /// Resolves a `vault_ref` to a live credential value. Implementations live host-side only.
-pub trait SecretResolver {
+pub trait SecretResolver: Send + Sync {
     fn resolve(&self, vault_ref: &str) -> Option<String>;
 }
 
