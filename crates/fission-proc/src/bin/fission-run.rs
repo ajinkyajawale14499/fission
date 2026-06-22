@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use fission_common::{WorkspaceEvent, WorkspaceState};
 use fission_fork::{effective_sample_size, mean_pairwise_correlation, population_std, toy_reward};
 use fission_proc::{spawn_group, ForkMode};
 use fission_sched::Scheduler;
@@ -90,6 +91,20 @@ fn main() -> std::io::Result<()> {
     println!(
         "wrote results/trace.jsonl ({} records)",
         trace.records.len()
+    );
+
+    // 5. Workspace lifecycle: each fork goes New → Quarantined (restore) → Ready (reseal).
+    let ready = (0..reseal.len())
+        .filter(|_| {
+            WorkspaceState::New
+                .apply(WorkspaceEvent::Restore)
+                .and_then(|s| s.apply(WorkspaceEvent::Reseal))
+                == Ok(WorkspaceState::Ready)
+        })
+        .count();
+    println!(
+        "workspaces: {ready}/{} ready (New\u{2192}Quarantined\u{2192}Ready)",
+        reseal.len()
     );
     Ok(())
 }

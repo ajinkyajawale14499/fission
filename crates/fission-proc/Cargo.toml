@@ -11,3 +11,4 @@ rand_chacha = "0.3"
 fission-fork = { path = "../fission-fork" }
 fission-trace = { path = "../fission-trace" }
 fission-sched = { path = "../fission-sched" }
+fission-common = { path = "../fission-common" }
