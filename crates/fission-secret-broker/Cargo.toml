@@ -1,0 +1,6 @@
+[package]
+name = "fission-secret-broker"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Host-side secret broker: credential grants that never enter the workload"
