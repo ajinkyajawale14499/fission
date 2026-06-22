@@ -11,6 +11,7 @@ members = [
     "crates/fission-api",
     "crates/fission-common",
     "crates/fission-snapshot",
+    "crates/fission-guest",
 ]
 resolver = "2"
 
