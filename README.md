@@ -64,11 +64,16 @@ cargo run -p fission-study # regenerate the headline result + chart
 (`crates/fission-fork/tests/features/fork.feature`), **integration** tests over real spawned
 worker processes, and an **E2E** test that runs the shipped binary and validates its artifacts.
 
-## Roadmap
-The control plane, tracing, scheduler, secrets/egress, snapshot store, guest agent, and HTTP API
-are implemented (see Crates). The remaining work is the **Linux-only isolation backend** behind the
-`fission-runner` hook: real namespaces/cgroups + CRIU checkpoint/restore (the portable substrates
-here run on any host; the kernel-level backend needs a Linux box).
+## Isolation backend (Linux)
+`fission-runner` ships a real Linux isolation backend:
+- **Namespaces** — `run_isolated` launches a workload in fresh UTS+PID+mount namespaces (child is
+  PID 1 with a private `/proc`). Verified on real Linux (`isolated_process_is_pid_1_in_new_namespace`).
+- **CRIU** — `criu_checkpoint`/`criu_restore` are real `criu` shell-outs, gated by `criu_available()`
+  (runs `criu check`). Never faked: callers gate on the probe. Full dump/restore needs a
+  CRIU-capable kernel (a real Linux host/VM — not Docker Desktop's LinuxKit).
+
+Off Linux these report `Unsupported`; the portable substrates (deterministic checkpoint via
+`fission-snapshot`, process workers, UDS guest agent) run on any host.
 
 ## Prior art
 Agentic-sandbox systems (E2B, Modal, Daytona) and the RL post-training frameworks that sit above
