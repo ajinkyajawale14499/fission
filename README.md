@@ -40,8 +40,18 @@ Reproduce it: `cargo run -p fission-study` (writes `results/ess_sweep.csv` + `.s
 ## Crates
 | Crate | Role |
 |-------|------|
+| `fission-common` | Shared ids + the workspace lifecycle state machine (New→Quarantined→Ready). |
 | `fission-fork` | The core: `Worker`, `fork_naive`/`fork_reseed`, correlation → ESS, `grpo_advantages`, `ess_sweep`. |
-| `fission-proc` | Real OS-process isolation: `spawn_group` launches N `fission-worker` processes that restore a checkpoint (+ optional reseal) and stream their rollout back. |
+| `fission-proc` | Real OS-process workers: `spawn_group` launches N `fission-worker` processes that restore a checkpoint (+ optional reseal) and stream their rollout back. Hosts `fission-run` (the capstone). |
+| `fission-trace` | Per-rollout trajectory records + JSONL + deterministic replay. |
+| `fission-sched` | Control-plane scheduler: least-loaded placement across a runner pool + drain. |
+| `fission-runner` | Host workload supervisor: launch within capacity, lifecycle, drain, heartbeat (namespaces/cgroups = `cfg(linux)` hook). |
+| `fission-guest` | In-sandbox exec agent over a Unix socket (portable analogue of vsock). |
+| `fission-snapshot` | Content-addressed checkpoint store with sha256 sealing (tamper-detected). |
+| `fission-secret-broker` | Host-side credential grants that never enter the workload; reseal rotates them. |
+| `fission-egress-proxy` | Default-deny allowlist + host-side credential injection (real forward proxy). |
+| `fission-api` | axum HTTP control plane: `/health`, `/metrics`, `/v1/schedule`, `/v1/bench`. |
+| `fission-cli` | Unified `fission` CLI: `bench` / `replay` / `diff` / `export`. |
 | `fission-study` | Runs the sweep; prints the table + ASCII bars; writes the CSV + SVG chart. |
 
 ## Build & test
@@ -55,9 +65,10 @@ cargo run -p fission-study # regenerate the headline result + chart
 worker processes, and an **E2E** test that runs the shipped binary and validates its artifacts.
 
 ## Roadmap
-- Real Linux isolation: wrap workers in namespaces/cgroups + CRIU checkpoint/restore.
-- Per-rollout trajectory tracing (reward / cost / wall-time / steps).
-- A scheduler + multi-runner control plane.
+The control plane, tracing, scheduler, secrets/egress, snapshot store, guest agent, and HTTP API
+are implemented (see Crates). The remaining work is the **Linux-only isolation backend** behind the
+`fission-runner` hook: real namespaces/cgroups + CRIU checkpoint/restore (the portable substrates
+here run on any host; the kernel-level backend needs a Linux box).
 
 ## Prior art
 Agentic-sandbox systems (E2B, Modal, Daytona) and the RL post-training frameworks that sit above
