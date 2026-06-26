@@ -73,6 +73,7 @@ fn main() -> std::io::Result<()> {
     println!("\nwrote results/ess_sweep.csv");
 
     fs::write("results/ess_sweep.svg", chart::ess_svg(&rows))?;
-    println!("wrote results/ess_sweep.svg");
+    fs::write("results/ess_line.svg", chart::ess_line_svg(&rows))?;
+    println!("wrote results/ess_sweep.svg + results/ess_line.svg");
     Ok(())
 }
