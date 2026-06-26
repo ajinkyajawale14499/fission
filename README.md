@@ -37,6 +37,61 @@ Reproduce it: `cargo run -p fission-study` (writes `results/ess_sweep.csv` + `.s
 - **Measure** = mean pairwise Pearson correlation → effective sample size `ESS = N/(1+(N−1)ρ)`;
   and GRPO group degeneracy = whether the group's reward variance is ~0.
 
+## Architecture
+
+**What this is:** the execution substrate that sits *underneath* an RL post-training loop. The
+trainer owns the policy and the gradient; `fission` owns *where and how the rollout environments
+run* — it turns "run N rollouts of this agent from one checkpoint" into N **isolated,
+statistically-independent, traced** rollouts and hands them back as an unbiased GRPO/PPO group.
+
+```mermaid
+flowchart TB
+    Trainer["RL trainer (GRPO / PPO)"]
+
+    subgraph CP["control plane"]
+        API["fission-api — REST: /schedule /bench /metrics"]
+        Sched["fission-sched — least-loaded placement + drain"]
+        Common["fission-common — workspace state machine<br/>New → Quarantined → Ready"]
+        API --> Sched
+        Sched -.->|uses| Common
+    end
+
+    subgraph HostPool["runner pool (per host)"]
+        Runner["fission-runner — supervise · capacity · drain · heartbeat<br/>Linux isolation: namespaces + CRIU"]
+        subgraph WL["each forked workload (isolated)"]
+            Fork["fission-fork — branch-safe fork + RESEAL<br/>(fresh entropy per fork)"]
+            Guest["fission-guest — exec agent (uds / vsock)"]
+            Snap["fission-snapshot — checkpoint restore (sha256-sealed)"]
+        end
+        Runner --> WL
+    end
+
+    subgraph HC["host-mediated controls"]
+        Broker["fission-secret-broker — grants<br/>(credential never enters the workload)"]
+        Egress["fission-egress-proxy — default-deny allowlist + inject"]
+    end
+
+    Trace["fission-trace — per-step trajectory + replay (JSONL)"]
+    Upstream["upstream APIs"]
+
+    Trainer -->|fork N rollouts from one checkpoint| API
+    Sched -->|place forks| Runner
+    Guest -->|outbound call| Egress
+    Egress --> Broker
+    Egress -->|allowlisted host| Upstream
+    WL -->|per-step trace| Trace
+    Trace -->|N independent rollouts = unbiased advantages| Trainer
+```
+
+**Request flow:** the trainer asks the **API** to fork *N* rollouts from a checkpoint → the
+**scheduler** places them across the **runner pool** → each **runner** restores the checkpoint
+(**snapshot**) into a workload and **reseals** it (`fission-fork` injects fresh entropy, so the fork
+is now statistically independent) → the **guest agent** runs the rollout, and any outbound call
+passes through the **egress proxy** (default-deny), which injects a brokered credential the workload
+never sees → every step is **traced** → the *N independent* trajectories return to the trainer as an
+**unbiased** GRPO/PPO group. `fission-cli` and `fission-study` sit on top for measurement and trace
+inspection; `fission-run` drives this whole flow end-to-end on one host.
+
 ## Crates
 | Crate | Role |
 |-------|------|
