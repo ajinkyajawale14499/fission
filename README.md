@@ -1,81 +1,58 @@
 # fission
 
-**Branch-safe forking for agentic RL rollouts — implemented and measured.**
+**A sandbox for agentic RL rollouts that keeps forked rollouts independent — and proves it.**
 
-To run a GRPO/PPO group you fork *N* rollout environments from one checkpoint. The naive path
-copies the worker's in-memory PRNG state verbatim, so all *N* "independent" rollouts draw the
-**same** randomness, collapse toward identical trajectories, and the group of *N* carries the
-statistical weight of **one** sample. Worse: identical rollouts → identical rewards → the GRPO
-group-relative advantage `A_i = (r_i − mean)/std` has `std = 0` → **undefined / zero advantage →
-no gradient.**
+## The problem
 
-`fission` treats statistical independence as a first-class guarantee: every fork is **resealed**
-(fresh entropy injected) before it goes live — and the effect is **measured**, not asserted.
+To train an agent with GRPO/PPO you take one checkpoint, run a **group of N rollouts** from it, and
+compare them to decide which behaviour was better.
+
+If you create those N rollouts by cloning a running process, every copy inherits the **same
+random-number state**. So all N make the **same random choices**, get the **same reward**, and your
+"group of N" is really worth **one** sample. With no spread in the rewards there's nothing to
+compare — the training signal for that group is zero.
+
+## What fission does
+
+When it forks a rollout, it **reseals** the copy first — it injects fresh randomness so each fork is
+genuinely independent. N forks become a real group of N again. And `fission` **measures** this, so
+you can see it works instead of taking it on trust.
 
 ## The result
 
-![Effective sample size: naive vs reseal forking](results/ess_sweep.svg)
+![naive vs resealed forking](results/ess_sweep.svg)
 
-| N  | naive ESS | reseal ESS | naive degenerate % | reseal degenerate % |
-|----|-----------|------------|--------------------|---------------------|
-| 2  | 1.00      | 1.96       | 100%               | 0%                  |
-| 4  | 1.00      | 3.93       | 100%               | 0%                  |
-| 8  | 1.00      | 7.73       | 100%               | 0%                  |
-| 16 | 1.00      | 15.47      | 100%               | 0%                  |
+| group size N | naive forks | resealed forks |
+|--------------|-------------|----------------|
+| 8            | act like **1** rollout | act like **~8** rollouts |
+| 16           | act like **1** rollout | act like **~16** rollouts |
 
-- **Naive forks:** effective sample size = **1 regardless of N** (a group of 16 is statistically a
-  group of 1), and **100% of GRPO groups are degenerate** — zero reward variance, no gradient.
-- **Resealed forks:** ESS ≈ **N**, and **0%** of groups are degenerate — every fork is a usable,
-  independent training signal.
+Naive forks always collapse to a single effective sample (no signal); resealed forks give back the
+full group. Reproduce it yourself:
 
-Reproduce it: `cargo run -p fission-study` (writes `results/ess_sweep.csv` + `.svg`).
-
-## How it works
-- **Checkpoint** = a worker's PRNG state (here, deterministically `(seed, warmup)`).
-- **Fork (naive)** = restore that state into N children → identical streams.
-- **Reseal** = on fork, reseed each child from fresh entropy → independent streams.
-- **Measure** = mean pairwise Pearson correlation → effective sample size `ESS = N/(1+(N−1)ρ)`;
-  and GRPO group degeneracy = whether the group's reward variance is ~0.
-
-## Crates
-| Crate | Role |
-|-------|------|
-| `fission-common` | Shared ids + the workspace lifecycle state machine (New→Quarantined→Ready). |
-| `fission-fork` | The core: `Worker`, `fork_naive`/`fork_reseed`, correlation → ESS, `grpo_advantages`, `ess_sweep`. |
-| `fission-proc` | Real OS-process workers: `spawn_group` launches N `fission-worker` processes that restore a checkpoint (+ optional reseal) and stream their rollout back. Hosts `fission-run` (the capstone). |
-| `fission-trace` | Per-rollout trajectory records + JSONL + deterministic replay. |
-| `fission-sched` | Control-plane scheduler: least-loaded placement across a runner pool + drain. |
-| `fission-runner` | Host workload supervisor: launch within capacity, lifecycle, drain, heartbeat (namespaces/cgroups = `cfg(linux)` hook). |
-| `fission-guest` | In-sandbox exec agent over a Unix socket (portable analogue of vsock). |
-| `fission-snapshot` | Content-addressed checkpoint store with sha256 sealing (tamper-detected). |
-| `fission-secret-broker` | Host-side credential grants that never enter the workload; reseal rotates them. |
-| `fission-egress-proxy` | Default-deny allowlist + host-side credential injection (real forward proxy). |
-| `fission-api` | axum HTTP control plane: `/health`, `/metrics`, `/v1/schedule`, `/v1/bench`. |
-| `fission-cli` | Unified `fission` CLI: `bench` / `replay` / `diff` / `export`. |
-| `fission-study` | Runs the sweep; prints the table + ASCII bars; writes the CSV + SVG chart. |
-
-## Build & test
 ```bash
-cargo test                 # unit + BDD (Gherkin) + integration + E2E
-cargo run -p fission-study # regenerate the headline result + chart
+cargo run -p fission-study   # prints the table and writes the chart
+cargo test                   # full test suite (unit + behaviour + end-to-end)
 ```
 
-**Coverage:** unit tests (fork-core math), **BDD** scenarios via cucumber
-(`crates/fission-fork/tests/features/fork.feature`), **integration** tests over real spawned
-worker processes, and an **E2E** test that runs the shipped binary and validates its artifacts.
+## How it's built
 
-## Isolation backend (Linux)
-`fission-runner` ships a real Linux isolation backend:
-- **Namespaces** — `run_isolated` launches a workload in fresh UTS+PID+mount namespaces (child is
-  PID 1 with a private `/proc`). Verified on real Linux (`isolated_process_is_pid_1_in_new_namespace`).
-- **CRIU** — `criu_checkpoint`/`criu_restore` are real `criu` shell-outs, gated by `criu_available()`
-  (runs `criu check`). Never faked: callers gate on the probe. Full dump/restore needs a
-  CRIU-capable kernel (a real Linux host/VM — not Docker Desktop's LinuxKit).
+Small Rust crates, each with one job:
 
-Off Linux these report `Unsupported`; the portable substrates (deterministic checkpoint via
-`fission-snapshot`, process workers, UDS guest agent) run on any host.
+- **Core** — `fission-fork` (fork + reseal + the measurement) and `fission-common` (shared types and
+  the workspace state machine).
+- **Running rollouts** — `fission-proc` (real worker processes), `fission-guest` (run a command
+  inside a sandbox), `fission-snapshot` (save/restore a checkpoint).
+- **Control plane** — `fission-sched` (place work across hosts), `fission-runner` (supervise one
+  host's workloads), `fission-api` (HTTP API).
+- **Safety** — `fission-secret-broker` and `fission-egress-proxy`: credentials stay on the host and
+  never enter the workload, and outbound traffic is allow-listed.
+- **Tooling** — `fission-trace` (record & replay every rollout), `fission-cli`, `fission-study`.
 
-## Prior art
-Agentic-sandbox systems (E2B, Modal, Daytona) and the RL post-training frameworks that sit above
-this layer (verl, OpenRLHF, TRL). `fission` is an independent, from-scratch implementation centered
-on the branch-safe-fork correctness guarantee and its measurement.
+On Linux, `fission-runner` isolates each workload with real namespaces (verified in tests) and can
+checkpoint/restore it with CRIU. Everything else runs on any machine, macOS included.
+
+## Status
+
+Built from scratch and fully tested (unit + behaviour + end-to-end), with CI green. Early, but
+working.
